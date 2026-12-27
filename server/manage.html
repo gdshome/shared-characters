@@ -35,7 +35,7 @@ label.field input, label.field textarea, label.field select { color: var(--text)
 <h1>Shared characters</h1>
 <p>Tick a character of yours to give it to every account, new ones included. Everybody gets their own copy with their own chats. When you change the character, copies that nobody edited change too.</p>
 <p id="note" role="status"></p>
-<input id="search" type="search" placeholder="Find a character" aria-label="Find a character">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><input id="search" type="search" placeholder="Find a character" aria-label="Find a character"><button id="all" hidden></button></div>
 <div id="list" style="margin-top:12px"></div>
 <script>
 'use strict';
@@ -71,9 +71,23 @@ async function change(path, body, done) {
     busy = false;
     draw();
 }
+/** The characters that the search shows. */
+const found = () => people.filter(c => c.name.toLowerCase().includes($('search').value.trim().toLowerCase()));
+/** Those among them that this administrator may share or stop sharing. */
+const mine = () => found().filter(c => !known.shared[c.avatar] || known.shared[c.avatar] === known.me);
+$('all').onclick = async () => {
+    const left = mine().filter(c => !known.shared[c.avatar]), on = left.length > 0, these = on ? left : mine();
+    const n = `${these.length} character${these.length === 1 ? '' : 's'}`;
+    if (!confirm(on ? `Give ${n} to every account? Copies stay with people even if you stop sharing later.` : `Stop sharing ${n}? Copies that people have stay.`)) return;
+    $('all').disabled = true;
+    await change('share', { avatars: these.map(c => c.avatar), on }, on ? `${n} shared.` : `${n} not shared any more.`);
+    $('all').disabled = false;
+};
 function draw() {
-    const wanted = $('search').value.trim().toLowerCase();
-    $('list').replaceChildren(...people.filter(c => c.name.toLowerCase().includes(wanted)).map(c => {
+    const searched = !!$('search').value.trim(), can = mine();
+    $('all').hidden = !can.length;
+    $('all').textContent = (can.some(c => !known.shared[c.avatar]) ? 'Select all' : 'Deselect all') + (searched ? ' found' : '');
+    $('list').replaceChildren(...found().map(c => {
         const owner = known.shared[c.avatar], on = !!owner;
         const row = make('div', '', { className: 'row' }), label = make('label', '', { style: 'display:flex;align-items:center;gap:12px;flex:1;min-width:220px;cursor:pointer' });
         const box = make('input', '', { type: 'checkbox', checked: on, disabled: on && owner !== known.me }), name = make('div', c.name, { className: 'name' });

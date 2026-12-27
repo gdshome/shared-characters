@@ -21,7 +21,7 @@ A plugin can do anything that SillyTavern can do on the server, so only install 
 
 ## Use
 
-Open **Extensions > Shared Characters**, or bookmark `/api/plugins/shared-characters/manage`, and tick the characters to share.
+Open **Extensions > Shared Characters**, or bookmark `/api/plugins/shared-characters/manage`, and tick the characters to share. **Select all** ticks every character, or only the ones that a search shows.
 
 - Every account gets its own copy, with its own chats, favourites and tags. New accounts get the shared characters within about two minutes.
 - When you change the character, the copies change too, except those that somebody edited. If somebody only changed the picture, your next change replaces it.

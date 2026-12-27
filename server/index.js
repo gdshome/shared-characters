@@ -129,16 +129,18 @@ function list(request) {
 }
 
 function share(request) {
-    const { avatar, on } = request.body;
+    const { avatar, avatars, on } = request.body;
     const me = request.user.profile.handle;
     const all = read();
-    const owner = Object.hasOwn(all.shared, avatar) ? all.shared[avatar] : null;
-    if (on) {
-        if (!cardFile(cards(me), avatar)) throw new Refused('You don\'t have this character any more. Reload the page.');
-        if (owner && owner !== me) throw new Refused(`${owner} already shares a character with this file name.`);
-        all.shared[avatar] = me;
-    } else {
-        delete all.shared[avatar];
+    for (const one of Array.isArray(avatars) ? avatars : [avatar]) {
+        const owner = Object.hasOwn(all.shared, one) ? all.shared[one] : null;
+        if (on) {
+            if (!cardFile(cards(me), one)) throw new Refused('You don\'t have this character any more. Reload the page.');
+            if (owner && owner !== me) throw new Refused(`${owner} already shares a character with this file name.`);
+            all.shared[one] = me;
+        } else {
+            delete all.shared[one];
+        }
     }
     writeJson(file, all);
     return list(request);
