@@ -1,0 +1,12 @@
+{
+    "display_name": "Shared Characters",
+    "loading_order": 110,
+    "requires": [],
+    "optional": [],
+    "js": "index.js?v=1.0.0",
+    "css": "",
+    "author": "gdshome",
+    "version": "1.0.0",
+    "homePage": "https://github.com/gdshome/shared-characters",
+    "auto_update": false
+}

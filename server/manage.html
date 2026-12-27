@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared characters</title>
+<style>
+:root { color-scheme: dark; --bg: #17151c; --side: #1f1c26; --raised: #2a2633; --line: #3b3546; --text: #efecf5; --muted: #aaa3b8; --heart: #ff5c7a; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 980px; padding: 28px 22px 60px; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--heart); border-color: var(--heart); color: #1d0a10; font-weight: 600; }
+input, textarea, select { background: var(--side); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--heart); }
+:focus-visible { outline: 2px solid var(--heart); outline-offset: 2px; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 18px; margin: 28px 0 8px; }
+p { margin: 4px 0 0; color: var(--muted); max-width: 72ch; }
+#note { min-height: 22px; margin: 12px 0; }
+#note.bad { color: #ff9d9d; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.row:last-child { border-bottom: 1px solid var(--line); }
+.row .name { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row small { color: var(--muted); display: block; }
+.row img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--raised); }
+label.field { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+label.field input, label.field textarea, label.field select { color: var(--text); font-size: 15px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Shared characters</h1>
+<p>Tick a character of yours to give it to every account, new ones included. Everybody gets their own copy with their own chats. When you change the character, copies that nobody edited change too.</p>
+<p id="note" role="status"></p>
+<input id="search" type="search" placeholder="Find a character" aria-label="Find a character">
+<div id="list" style="margin-top:12px"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let token = '';
+async function call(url, body) {
+    const options = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(body) };
+    const response = await fetch(url, options);
+    if (response.status === 403) throw new Error('You are signed out. Sign in to SillyTavern as an administrator, then reload this page.');
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.error || `The server answered with error ${response.status}.`);
+    return answer;
+}
+function say(text, bad = false) { $('note').textContent = text; $('note').classList.toggle('bad', bad); }
+function make(tag, text, props = {}) { const e = Object.assign(document.createElement(tag), props); if (text) e.textContent = text; return e; }
+async function start(load) {
+    try { token = (await (await fetch('/csrf-token')).json()).token; await load(); } catch (error) { say(error.message, true); }
+}
+
+const API = '/api/plugins/shared-characters';
+const WORDS = { own: 'already had their own', edited: 'edited their copy', deleted: 'deleted it', failed: 'failed, see the server log' };
+let people = [], known = null, busy = false;
+function describe(avatar) {
+    const states = Object.entries(known.states[avatar] ?? {}), given = states.filter(([, s]) => s === 'given').length;
+    const parts = [`${given} of ${states.length} other account${states.length === 1 ? ' has' : 's have'} it`];
+    for (const [state, words] of Object.entries(WORDS)) { const who = states.filter(([, s]) => s === state).map(([h]) => h); if (who.length) parts.push(`${who.join(', ')} ${words}`); }
+    return parts.join('. ') + '.';
+}
+async function change(path, body, done) {
+    if (busy) return;
+    busy = true;
+    try { known = await call(`${API}/${path}`, body); say(done); } catch (error) { say(error.message, true); }
+    busy = false;
+    draw();
+}
+function draw() {
+    const wanted = $('search').value.trim().toLowerCase();
+    $('list').replaceChildren(...people.filter(c => c.name.toLowerCase().includes(wanted)).map(c => {
+        const owner = known.shared[c.avatar], on = !!owner;
+        const row = make('div', '', { className: 'row' }), label = make('label', '', { style: 'display:flex;align-items:center;gap:12px;flex:1;min-width:220px;cursor:pointer' });
+        const box = make('input', '', { type: 'checkbox', checked: on, disabled: on && owner !== known.me }), name = make('div', c.name, { className: 'name' });
+        const face = make('img', '', { loading: 'lazy', alt: '', src: `/thumbnail?type=avatar&file=${encodeURIComponent(c.avatar)}` });
+        name.append(make('small', on ? (owner === known.me ? describe(c.avatar) : `Shared by ${owner}.`) : 'Only yours'));
+        box.onchange = () => change('share', { avatar: c.avatar, on: box.checked }, box.checked ? `${c.name} is shared.` : `${c.name} isn't shared any more. Copies that people have stay.`);
+        label.append(box, face, name);
+        row.append(label);
+        if (on && Object.values(known.states[c.avatar] ?? {}).includes('deleted')) {
+            const b = make('button', 'Give again');
+            b.title = 'To accounts that deleted it';
+            b.onclick = () => change('again', { avatar: c.avatar }, 'Given again.');
+            row.append(b);
+        }
+        return row;
+    }));
+}
+$('search').oninput = draw;
+start(async () => {
+    const [all, list] = await Promise.all([call('/api/characters/all', {}), call(`${API}/list`)]);
+    known = list;
+    people = all.map(c => ({ avatar: c.avatar, name: c.name })).sort((a, b) => a.name.localeCompare(b.name));
+    if (known.accounts < 2) say('This server has only one account so far. New ones get the shared characters too.');
+    draw();
+});
+</script>
+</body>
+</html>

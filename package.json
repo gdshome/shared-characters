@@ -1,0 +1,8 @@
+{
+    "name": "shared-characters",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Gives characters of an administrator to every account",
+    "type": "module",
+    "main": "server/index.js"
+}
